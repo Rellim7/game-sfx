@@ -1,0 +1,4 @@
+build/
+app/build/
+__pycache__/
+dist/firmware/game-sfx-test.fwsc

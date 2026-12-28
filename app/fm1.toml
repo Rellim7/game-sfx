@@ -1,0 +1,19 @@
+# GAME SFX's build settings (fm1-base tools/build.py)
+name = "GAME-SFX"
+mirror = true
+id_prefix = "FM-1_478"
+usb_manufacturer = "game-sfx"
+usb_product = "GAME SFX FM-1"
+o2 = ["sfx.c", "recipes.c", "trims.c", "design.c"]
+words = "words.tsv"
+ble = false
+companion = true
+tagline = "design sound effects for games: generate, mutate, draw the wave, keep"
+licence = "MIT"
+credits = "GAME SFX is built on BIG SCREEN SFX by Patrick Kellogg (MIT) and fm1-base by Charles Vestal (MPL-2.0)."
+author = "Rellim7"
+description = "Sound effects for video games. 304 sounds in 19 banks (arcade, cyberpunk weapons and tech, spells, fantasy, footsteps, doors, weather, creatures and more), all synthesised as they play. Generate new ones from 32 kinds, mutate them, change 36 settings on each of three layers, draw the waveform, and keep 32 sounds on the FM-1. With an 8-track, 16-step sequencer, and a studio for the PC that runs the same engine and saves WAV files."
+tags = ["synth", "generative", "utility"]
+repo = "https://github.com/Rellim7/game-sfx"
+install = "https://github.com/Rellim7/game-sfx"
+screenshot = "docs/card.png"
