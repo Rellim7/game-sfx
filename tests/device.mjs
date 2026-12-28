@@ -46,6 +46,9 @@ ok(sx(3, 20, rec)[7] === 1, "PUT slot 21"); ok(sx(5, 0)[7] === 1, "COMMIT"); ok(
 ok(sx(4, 0, rec)[7] === 1 && run(300) > .02, "PLAY sounds"); ok(sx(3, 40, rec)[7] === 0, "slot 41 refused"); ok(sx(3, 1, rec.slice(0, 80))[7] === 0, "a cut frame refused"); ok(sx(3, 1, rec.map((v) => v ^ 0x55))[7] === 0, "garbage refused");
 boot(store()); ok(same(sx(2, 20).slice(7, -1), rec), "slot 21 kept over a restart");
 tap("SEQ"); tap("PLAY"); ok(run(1200) > .02, "the sequencer runs"); shot("sequencer"); tap("PLAY"); tap("SEQ"); tap("HOME"); shot("key map"); tap("HOME"); shot("controls"); tap("HOME");
+// nothing playing: no sound at all, in every space and tone
+boot(); turn("ALGO", -20); for (let k = 0; k < 14; k++) { ok(key(0) > .01, `space ${k} sounds`); run(8000); ok(run(200) === 0, `space ${k} is silent when idle, ${pk}`); turn("ALGO", 1); }
+boot(); for (const t of ["muffled", "old film"]) { tap("GLO"); ok(key(0) > .01, t + " sounds"); run(8000); ok(run(200) === 0, `${t} is silent when idle, ${pk}`); } boot();
 // a rough hand: anything, for a while
 let r = 12345; const R = (m) => (r = Math.imul(r, 1103515245) + 12345 >>> 0, (r >>> 8) % m); let worst = 0;
 for (let k = 0; k < 900; k++) { const a = R(4); if (a === 0) e.web_buttons(1 << R(14)); else if (a === 1) e.web_enc(R(7), R(9) - 4); else e.web_keys(R(1 << 27) & R(1 << 27)); worst = Math.max(worst, run(22)); if (R(3) === 0) e.web_buttons(0); }
