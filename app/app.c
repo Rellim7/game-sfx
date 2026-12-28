@@ -278,7 +278,7 @@ static void settings_defaults(void)
     set.magic = SET_MAGIC;
     set.c.len = 10;
     set.c.var = 6;
-    set.c.space = SP_ROOM;
+    set.c.space = SP_DRY;                /* clean: no room, no effect, until asked for */
 }
 
 static void settings_load(void)

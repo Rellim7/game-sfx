@@ -30,7 +30,7 @@ const added = (src, space, trim) => { e.st_generate(0, 1); for (let p = 0; p < e
   for (let r = 0; r < 4; r++) for (let h = 0; h * f < 22050; h++) { const w = 2 * Math.PI * f * h / 44100; let c = 0, s = 0;
     for (let i = 0; i < N; i++) { c += y[i] * Math.cos(w * i); s += y[i] * Math.sin(w * i); } c *= (h ? 2 : 1) / N; s *= 2 / N; for (let i = 0; i < N; i++) y[i] -= c * Math.cos(w * i) + s * Math.sin(w * i); }
   return 10 * Math.log10(pow() / all); };
-for (const [name, src, space, most] of [["sine, dry", 1, 0, -70], ["sine, room", 1, 1, -70], ["saw", 3, 0, -30], ["pulse", 4, 0, -30]]) { const d = added(src, space, .06); console.log(`${name}: ${d.toFixed(0)} dB added`); ok(d < most, `${name}: ${d.toFixed(0)} dB of noise`); }
+for (const [name, src, space, most] of [["sine, dry", 1, 0, -70], ["sine, room", 1, 1, -70], ["sine, radio", 1, 10, -60], ["sine, walkie-talkie", 1, 11, -60], ["saw", 3, 0, -30], ["pulse", 4, 0, -30]]) { const d = added(src, space, .06); console.log(`${name}: ${d.toFixed(0)} dB added`); ok(d < most, `${name}: ${d.toFixed(0)} dB of noise`); }
 // a record there and back, through SysEx too
 e.st_generate(19, 77); const h = sum(render()); e.st_rec_put(1.5); const len = e.st_sx_make(3, 9), sx = new Uint8Array(e.memory.buffer, e.st_sx(), len);
 ok(len < 640, "frame " + len); ok([...sx.subarray(1, len - 1)].every((v) => v < 128), "7-bit"); new Uint8Array(e.memory.buffer, e.st_rec(), e.st_rec_size()).fill(0);
