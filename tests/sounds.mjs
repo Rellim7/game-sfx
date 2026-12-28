@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // node tests/sounds.mjs studio.wasm: every generator (many seeds) and mutation sounds, ends, and stays a number.
-import { engine, loud } from "../tools/engine.mjs";
+import fs from "node:fs"; import { engine, loud, LOUD } from "../tools/engine.mjs";
 const { e, str, render } = await engine(process.argv[2]); let fail = 0, n = 0; const S = 25;
 const ok = (c, m) => { n++; if (!c) { fail++; console.log("FAIL", m); } };
 for (let k = 0; k < e.st_nkind(); k++) { const secs = [], db = [];
@@ -16,6 +16,12 @@ e.st_generate(16, 5); const a = sum(render()), b = sum(render()); e.st_generate(
 for (let src = 1; src <= 10; src++) for (let p = 1; p < e.st_nparam(); p++) for (const x of [0, .5, 1]) {
   e.st_generate(2, 3); e.st_set(0, 0, src / 10); e.st_set(0, p, x); const t = str(e.st_text(0, p)); ok(t.length && t.length < 16, `text ${p} "${t}"`);
   const m = loud(render({ max: .4, hold: .1 })); ok(!m.bad, `param ${str(e.st_param_name(p))}=${x} source ${src}`); }
+// the factory sounds come out at LOUD: the engine's MAKEUP, the trims and the studio's level go together
+const trims = [...fs.readFileSync(new URL("../app/trims.c", import.meta.url), "utf8").matchAll(/^    \{(.*)\},$/gm)].map((r) => r[1].split(",").map(parseFloat));
+ok(trims.length === e.st_nbank(), "trims for every bank");
+trims.forEach((row, b) => row.forEach((trim, i) => { e.st_load(b, i); const m = loud(render({ trim, hold: .8, max: 3 }));
+  ok(Math.abs(m.db - LOUD) < 1.5, `${str(e.st_snd_name(b, i))} ${m.db.toFixed(1)} dB, not ${LOUD}`); }));
+ok(fs.readFileSync(new URL("../studio/index.html", import.meta.url), "utf8").includes(`const LOUD=${LOUD};`), "the studio levels to LOUD too");
 // a record there and back, through SysEx too
 e.st_generate(19, 77); const h = sum(render()); e.st_rec_put(1.5); const len = e.st_sx_make(3, 9), sx = new Uint8Array(e.memory.buffer, e.st_sx(), len);
 ok(len < 640, "frame " + len); ok([...sx.subarray(1, len - 1)].every((v) => v < 128), "7-bit"); new Uint8Array(e.memory.buffer, e.st_rec(), e.st_rec_size()).fill(0);

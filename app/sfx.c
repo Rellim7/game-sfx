@@ -582,6 +582,10 @@ static float tun_buf[TUN_N] PLAT_POOL;
 static uint32_t tun_w;
 static float bus_l[256], bus_r[256];
 static float lp1l, lp1r, lp2l, lp2r, hp_l, hp_r, c_hp1, c_hp2, c_lp1, c_lp2, c_lp3, film_ph;
+/* the make-up gain into the limiter: 1.2 keeps a hard hit clean and leaves room for a few at once (at 3, most were
+ * bent). The factory's loudness that goes with it is LOUD in tools/engine.mjs and studio/index.html */
+#define MAKEUP 1.2f
+#define METER 2.5f                       /* the meter: as tall as the sound is, not as quiet as the room left */
 static float gain_now, level_pk;
 static uint32_t level_out, nvoices;
 
@@ -929,9 +933,9 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             pre_w = 0;
         l += wl;
         r += wr;
-        /* make-up gain, then a soft limiter: loud, never harsh */
-        l = fm_tanhf(l * 3.0f);
-        r = fm_tanhf(r * 3.0f);
+        /* make-up gain, then a soft limiter for the peaks */
+        l = fm_tanhf(l * MAKEUP);
+        r = fm_tanhf(r * MAKEUP);
         m = fm_fabsf(l) > fm_fabsf(r) ? fm_fabsf(l) : fm_fabsf(r);
         if (m > level_pk)
             level_pk = m;
@@ -939,7 +943,7 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lr[2 * i] = (int32_t)(l * gain_now);
         lr[2 * i + 1] = (int32_t)(r * gain_now);
     }
-    level_out = (uint32_t)(fm_clampf(level_pk, 0.0f, 1.0f) * 255.0f);
+    level_out = (uint32_t)(fm_clampf(level_pk * METER, 0.0f, 1.0f) * 255.0f);
     level_pk *= 0.85f;
 }
 
