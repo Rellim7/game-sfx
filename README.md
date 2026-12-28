@@ -34,7 +34,7 @@ HOME shows the bank's key map, then the controls.
 
 `dist/install.html` installs it from Chrome or Edge over USB MIDI (fm1-base's web installer with the package inside).
 `dist/firmware/game-sfx.fwsc` is the FM-1 build; `dist/firmware/INSTALL.md` says how to back up, install and go back. It is made with
-JieLi's compiler (`jieli-linux-toolchains-20260730.1`) and passes fm1-base's build checks: 306,344 B of code, 74,768 of 98,304 B
+JieLi's compiler (`jieli-linux-toolchains-20260730.1`) and passes fm1-base's build checks: 307,064 B of code, 74,768 of 98,304 B
 of RAM. The test build (FM-1_47800) runs on a real FM-1; its processor use there is not measured.
 
 ## Build and test
