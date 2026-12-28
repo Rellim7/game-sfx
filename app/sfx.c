@@ -311,6 +311,22 @@ static PLAT_RAM_CODE void layer_control(const sfx_layer_t *l, layer_st *s, const
     s->gr = fm_sqrtf(0.5f * (1.0f + pan));
 }
 
+/* a jump at phase 0 drawn over the sample each side of it (PolyBLEP): a saw's and a pulse's edges without the fizz of
+ * folded-back harmonics. inc: the phase a sample, inv: 1 / inc */
+static inline __attribute__((always_inline)) float edge(float ph, float inc, float inv)
+{
+    float t;
+    if (ph < inc) {
+        t = ph * inv;
+        return t + t - t * t - 1.0f;
+    }
+    if (ph > 1.0f - inc) {
+        t = (ph - 1.0f) * inv;
+        return t * t + t + t + 1.0f;
+    }
+    return 0.0f;
+}
+
 /* one layer, n (<= CR) samples, added into bl / br; returns 0 when done. In passes over the n samples (the timing and
  * the envelope, the source, the filter, the mix), each a tight loop: the type of each part is chosen once a block */
 static PLAT_RAM_CODE int layer_run(const sfx_layer_t *ld, layer_st *s, voice_t *v, float *bl, float *br, uint32_t n, float vg)
@@ -399,14 +415,16 @@ static PLAT_RAM_CODE int layer_run(const sfx_layer_t *ld, layer_st *s, voice_t *
                     ph -= 1.0f;
             }
             break;
-        case SRC_SAW:
+        case SRC_SAW: {
+            float inv = inc > 0.0f ? 1.0f / inc : 0.0f;
             for (i = 0; i < n; i++) {
-                xb[i] = 2.0f * ph - 1.0f;
+                xb[i] = 2.0f * ph - 1.0f - edge(ph, inc, inv);
                 ph += inc;
                 if (ph >= 1.0f)
                     ph -= 1.0f;
             }
             break;
+        }
         case SRC_WAVE: {
             const int8_t *w = v->s->wave;
             for (i = 0; i < n; i++) {
@@ -421,9 +439,11 @@ static PLAT_RAM_CODE int layer_run(const sfx_layer_t *ld, layer_st *s, voice_t *
             break;
         }
         case SRC_SQR: {
-            float pw = ld->pw > 0.0f ? ld->pw : 0.5f;
+            float pw = ld->pw > 0.0f ? ld->pw : 0.5f, inv = inc > 0.0f ? 1.0f / inc : 0.0f;
             for (i = 0; i < n; i++) {
+                float p2 = ph < pw ? ph + 1.0f - pw : ph - pw;   /* the phase since the falling edge */
                 xb[i] = ph < pw ? 0.8f : -0.8f;
+                xb[i] += 0.8f * (edge(ph, inc, inv) - edge(p2, inc, inv));
                 ph += inc;
                 if (ph >= 1.0f)
                     ph -= 1.0f;
@@ -567,14 +587,14 @@ static const uint16_t FDN_BASE[FDN_N] = {1427, 1637, 1871, 2063, 2287, 2531, 280
 #define FDN_MAXSZ 1.6f
 #define FDN_CAP(i) ((uint32_t)(FDN_BASE[i] * FDN_MAXSZ) + 2u)
 #define FDN_TOTAL 28800u
-static int16_t fdn_buf[FDN_TOTAL] PLAT_POOL;
+static float fdn_buf[FDN_TOTAL] PLAT_POOL;
 static uint32_t fdn_off[FDN_N], fdn_cap[FDN_N], fdn_len[FDN_N], fdn_w[FDN_N];
 static float fdn_g[FDN_N], fdn_lp[FDN_N], fdn_damp;
 #define PRE_N 2700u
-static int16_t pre_buf[PRE_N] PLAT_POOL;
+static float pre_buf[PRE_N] PLAT_POOL;
 static uint32_t pre_w, pre_d;
 #define ECHO_N 22000u
-static int16_t echo_buf[ECHO_N] PLAT_POOL;
+static float echo_buf[ECHO_N] PLAT_POOL;
 static uint32_t echo_w, echo_d;
 static float echo_lp;
 #define TUN_N 512u
@@ -582,6 +602,11 @@ static float tun_buf[TUN_N] PLAT_POOL;
 static uint32_t tun_w;
 static float bus_l[256], bus_r[256];
 static float lp1l, lp1r, lp2l, lp2r, hp_l, hp_r, c_hp1, c_hp2, c_lp1, c_lp2, c_lp3, film_ph;
+/* the make-up gain into the limiter: 1.2 keeps a hard hit clean and leaves room for a few at once (at 3, most were
+ * bent). The factory's loudness that goes with it is LOUD in tools/engine.mjs and studio/index.html */
+#define MAKEUP 1.2f
+#define METER 2.5f                       /* the meter: as tall as the sound is, not as quiet as the room left */
+static float air;                        /* 0..1: the radio's and the old film's own noise, there while something sounds */
 static float gain_now, level_pk;
 static uint32_t level_out, nvoices;
 
@@ -672,11 +697,8 @@ static PLAT_RAM_CODE void take_commands(void)
     }
 }
 
-static inline __attribute__((always_inline)) int16_t s16(float x)
-{
-    int32_t v = (int32_t)(x * 8192.0f);
-    return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-}
+/* into the echo's and the room's memory: a tail ends in silence, not in ever smaller numbers */
+static inline __attribute__((always_inline)) float tail(float x) { return x < 2e-6f && x > -2e-6f ? 0.0f : x; }
 
 /* ------------------------------------------------------------- the sequencer --- */
 static seq_t seq_q, seq;
@@ -844,6 +866,9 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     dist_g = 1.0f / (1.0f + dist * 2.2f);
     for (i = 0; i < n; i++) {
         float l = bus_l[i], r = bus_r[i], m, wl, wr;
+        air += nvoices ? (1.0f - air) * 0.004f : -air * 0.00015f;   /* in 6 ms, out in 150 ms, then silence */
+        if (air < 0.001f)
+            air = 0.0f;
         /* distance, the muffle: darker */
         lp1l += (l - lp1l) * c_lp1;
         lp1r += (r - lp1r) * c_lp1;
@@ -859,7 +884,7 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             lp2r += (lp2l - lp2r) * c_lp2;
             m = fm_tanhf(lp2r * d) / fm_tanhf(d) * 0.8f;
             if (sp->color == CO_RADIO || sp->color == CO_WALKIE)
-                m += nrand() * (sp->color == CO_WALKIE ? 0.012f : 0.006f);
+                m += air * nrand() * (sp->color == CO_WALKIE ? 0.012f : 0.006f);
             l = r = m;
         } else if (sp->color == CO_TUNNEL) {   /* a metal pipe: a short comb */
             float y = tun_buf[(tun_w + TUN_N - 397u) & (TUN_N - 1u)];
@@ -877,17 +902,17 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             lp2l += (m - lp2l) * c_lp3;
             m = fm_tanhf(lp2l * 1.6f) * 0.75f;
             film_ph += 1.0f / SR;
-            if (frand() < 18.0f / SR)
+            if (frand() < 18.0f / SR * air)
                 m += (0.04f + 0.08f * frand()) * (urand() & 1u ? 1.0f : -1.0f);
-            m += nrand() * 0.004f;
+            m += air * nrand() * 0.004f;
             l = r = m;
         }
         /* the echo */
         if (echo_d) {
             uint32_t rd = echo_w >= echo_d ? echo_w - echo_d : echo_w + ECHO_N - echo_d;
-            float y = (float)echo_buf[rd] / 8192.0f;
+            float y = echo_buf[rd];
             echo_lp += (y - echo_lp) * 0.35f;
-            echo_buf[echo_w] = s16((l + r) * 0.5f + echo_lp * sp->echo_fb);
+            echo_buf[echo_w] = tail((l + r) * 0.5f + echo_lp * sp->echo_fb);
             l += echo_lp * sp->echo_mix;
             r += echo_lp * sp->echo_mix * 0.85f;
         } else
@@ -898,11 +923,11 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         wl = wr = 0.0f;
         if (send > 0.0f) {
             float in, y[FDN_N], a0, a1, a2, a3, b0, b1, b2, b3;
-            pre_buf[pre_w] = s16((l + r) * 0.5f * send);
-            in = (float)pre_buf[pre_w >= pre_d ? pre_w - pre_d : pre_w + PRE_N - pre_d] * (1.0f / 8192.0f);
+            pre_buf[pre_w] = tail((l + r) * 0.5f * send);
+            in = pre_buf[pre_w >= pre_d ? pre_w - pre_d : pre_w + PRE_N - pre_d];
             for (k = 0; k < FDN_N; k++) {
                 uint32_t rd = fdn_w[k] >= fdn_len[k] ? fdn_w[k] - fdn_len[k] : fdn_w[k] + fdn_cap[k] - fdn_len[k];
-                float x = (float)fdn_buf[fdn_off[k] + rd] / 8192.0f;
+                float x = fdn_buf[fdn_off[k] + rd];
                 fdn_lp[k] += (x - fdn_lp[k]) * fdn_damp;
                 y[k] = fdn_lp[k];
             }
@@ -919,7 +944,7 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 y[k + 4u] = (p - q) * 0.35355339f;
             }
             for (k = 0; k < FDN_N; k++) {
-                fdn_buf[fdn_off[k] + fdn_w[k]] = s16(y[k] * fdn_g[k] + in * ((k & 1u) ? -0.5f : 0.5f));
+                fdn_buf[fdn_off[k] + fdn_w[k]] = tail(y[k] * fdn_g[k] + in * ((k & 1u) ? -0.5f : 0.5f));
                 if (++fdn_w[k] >= fdn_cap[k])
                     fdn_w[k] = 0;
             }
@@ -929,9 +954,9 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             pre_w = 0;
         l += wl;
         r += wr;
-        /* make-up gain, then a soft limiter: loud, never harsh */
-        l = fm_tanhf(l * 3.0f);
-        r = fm_tanhf(r * 3.0f);
+        /* make-up gain, then a soft limiter for the peaks */
+        l = fm_tanhf(l * MAKEUP);
+        r = fm_tanhf(r * MAKEUP);
         m = fm_fabsf(l) > fm_fabsf(r) ? fm_fabsf(l) : fm_fabsf(r);
         if (m > level_pk)
             level_pk = m;
@@ -939,7 +964,7 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lr[2 * i] = (int32_t)(l * gain_now);
         lr[2 * i + 1] = (int32_t)(r * gain_now);
     }
-    level_out = (uint32_t)(fm_clampf(level_pk, 0.0f, 1.0f) * 255.0f);
+    level_out = (uint32_t)(fm_clampf(level_pk * METER, 0.0f, 1.0f) * 255.0f);
     level_pk *= 0.85f;
 }
 

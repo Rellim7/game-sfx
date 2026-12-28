@@ -2,7 +2,7 @@
 // What every control of the FM-1 does in GAME SFX, for the state the firmware is in; and the walkthroughs.
 // Each entry: f = its job in a word or two (drawn on the control), v = its value now, d = the explanation. No f: it does nothing here.
 const STATE = ("on seq page bank sel layer epage kind wpt ubank wshape rec cue cueN run latch slowmo flyby boom tone pan space dist pitch len vary " +
-  "track bpm swing vol steps undo redo dirty seed wave src voices unsaved shown").split(" ");
+  "track bpm swing vol steps undo redo dirty seed wave src voices unsaved shown leaving target").split(" ");
 const T = { bank: 0, snd: 1, kind: 2, group: 3, space: 4, pan: 5, pname: 6, ptext: 7, page: 8, src: 9, name: 10, slot: 11, track: 12, shape: 13, tbank: 14, used: 15 };
 const BUTTONS = ["FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"];
 const KNOBS = ["SELECT", "ALGORITHM", "PRESETS", "KNOB1", "KNOB2", "KNOB3", "KNOB4"];
@@ -13,7 +13,7 @@ const ABOUT = {
   play: "Every key plays a sound. This is where the FM-1 starts.",
   edit: "Change the sound you just played, or roll a new one. SELECT moves through nine pages; KNOB 1 to 4 are that page's settings.",
   wave: "Draw one cycle of a waveform, a point at a time. The layer you are on plays it.",
-  keep: "Press a white key to put your sound in that slot. A lit key already holds a sound, and keeping there replaces it.",
+  keep: "SAVE keeps your sound in the marked slot. Or press a white key to choose one: a lit key already holds a sound, and keeping there replaces it.",
   seq: "A 16-step loop with 8 tracks. The white keys are the steps of the track you are on.",
 };
 const modeOf = (s) => s.on ? ["", "edit", "wave", "keep"][s.on] : s.seq ? "seq" : "play";
@@ -55,7 +55,10 @@ function describe(s, t) {
     k("KNOB1", "TEMPO", s.bpm + " BPM", "The loop's speed."); k("KNOB2", "SWING", pct(s.swing), "How late every second step comes.");
     k("KNOB3", "TRK LEVEL", pct(s.vol), `How loud track ${s.track + 1} is.`);
   } else if (m === "keep") {
-    b("SAVE", "NOT NOW", "Back without keeping the sound."); b("HOME", "NOT NOW", "Back without keeping the sound."); b("EDIT", "NOT NOW", "Back without keeping the sound.");
+    const to = `slot ${s.target % 16 + 1} of user bank ${s.ubank ? "B" : "A"}`, was = s.target < 0 ? "" : t(T.slot, s.target % 16);
+    b("SAVE", s.target < 0 ? "BANK FULL" : "SAVE HERE", s.target < 0 ? "Every slot in this bank is taken. Press a white key to replace one, or OCT for the other bank." : `Keeps your sound in ${to}${was ? `, in place of ${was}` : ""}.${s.leaving ? " Then the editor closes." : ""}`);
+    for (const n of ["HOME", "EDIT"]) b(n, "BACK", "Back to editing. Nothing is saved, and nothing is lost.");
+    if (s.leaving) b("REC", "DON'T SAVE", "Closes the editor without your changes.");
     b("OCT-", "USER A", "Shows the slots of user bank A."); b("OCT+", "USER B", "Shows the slots of user bank B.");
     k("PRESETS", "USER BANK", s.ubank ? "USER B" : "USER A", "User bank A or B.");
   } else {
@@ -64,11 +67,11 @@ function describe(s, t) {
     b("LFO", "MUTATE", "Changes the whole sound a little. Press it until you like what you hear.");
     b("OCT-", "UNDO", `Takes back the last change. ${s.undo ? s.undo + " to undo." : "Nothing to undo yet."}`); b("OCT+", "REDO", `Brings back what you undid.${s.redo ? "" : " Nothing to redo."}`);
     b("PLAY", "HEAR IT", "Plays the sound as made."); b("REC", s.src ? "LAYER OFF" : "LAYER ON", `Turns ${lay} ${s.src ? "off, so you can hear the others" : "back on"}.`);
-    b("SAVE", "KEEP", "Then press a white key to keep the sound in that slot.");
+    b("SAVE", "KEEP", "Shows the 16 slots. Press SAVE again to keep the sound in the marked one, or a white key for another.");
     k("PRESETS", "LAYER", s.layer + 1 + " OF 3", "A sound is up to three layers played together. This picks the one you are changing.");
     k("ALGORITHM", "SOURCE", t(T.src, s.layer), `What makes ${lay}'s sound: a wave, noise, a resonator and so on.`);
     if (m === "edit") {
-      b("ENV", "DRAW", "Opens the wave drawing page for this layer."); b("EDIT", "LEAVE", "Back to playing sounds. Keep the sound first (SAVE), or the change is lost."); b("HOME", "LEAVE", B.EDIT.d);
+      b("ENV", "DRAW", "Opens the wave drawing page for this layer."); b("EDIT", "LEAVE", s.dirty ? "Back to playing sounds. It asks first whether to save your changes." : "Back to playing sounds."); b("HOME", "LEAVE", B.EDIT.d);
       k("SELECT", "PAGE", t(T.page, s.epage), "Moves through the nine pages of settings.");
       for (let i = 0; i < 4; i++) { const p = s.epage * 4 + i, n = t(T.pname, p), used = t(T.used, p); k("KNOB" + (i + 1), n, t(T.ptext, p), `${n[0] + n.slice(1).toLowerCase()} of ${lay}${PARAM[n] ? ": " + PARAM[n] : ""}.${used ? "" : " It makes no difference with the settings as they are."}`); K["KNOB" + (i + 1)].dim = !used; }
     } else {
@@ -97,7 +100,7 @@ function describe(s, t) {
 function wayTo(s, to) {
   const m = modeOf(s);
   if (m === to) return !s.on && s.page ? "HOME" : null;
-  if (m === "keep") return "HOME";
+  if (m === "keep") return !s.leaving || to === "edit" || to === "wave" ? "HOME" : s.target < 0 ? "REC" : "SAVE";
   if (m === "wave") return to === "edit" ? "ENV" : to === "keep" ? "SAVE" : "HOME";
   if (m === "edit") return to === "wave" ? "ENV" : to === "keep" ? "SAVE" : "HOME";
   if (m === "seq") return to === "play" ? "SEQ" : "EDIT";
@@ -132,9 +135,8 @@ const TOURS = [
     { c: ["ENV"], t: "Press ENV to go back to the settings.", ok: (s) => s.on === 1, go: () => [["tap", "ENV"]] } ] },
   { name: "Keep a sound", mode: "edit", steps: [
     { c: ["SAVE"], t: "Press SAVE. The white keys turn into 16 slots.", ok: (s) => s.on === 3, go: () => [["tap", "SAVE"]] },
-    { c: [W(1), W(8), W(16)], t: "Press a white key marked EMPTY to keep the sound there. A slot with a name would be replaced.", ok: (s) => s.on === 1, go: (s, free) => [["key", WHITES[free]]], full: "Every slot in this bank is taken. Press OCT+ for user bank B, or pick one to replace." },
-    { c: ["EDIT"], t: "Press EDIT to leave the editor.", ok: (s) => !s.on, go: () => [["tap", "EDIT"]] },
-    { c: ["OCT-", "PRESETS"], t: "Press OCT- until you reach USER A, just before the first bank.", ok: (s) => s.bank >= 19, go: (s) => rep(s.bank < 19 ? s.bank + 2 : 0, ["tap", "OCT-"]) },
+    { c: ["SAVE", W(1), W(8), W(16)], t: "Press SAVE again to keep it in the marked slot, or a white key marked EMPTY to choose. A slot with a name would be replaced.", ok: (s) => s.on === 1, go: (s, free) => [["key", WHITES[free]]], full: "Every slot in this bank is taken. Press OCT+ for user bank B, or pick one to replace." },
+    { c: ["EDIT"], t: "Press EDIT to leave the editor. You land in the user bank, where your sound is.", ok: (s) => !s.on, go: () => [["tap", "EDIT"]] },
     { c: [W(1)], t: "Your sound is on the key you chose. Play it.", ok: (s, a) => s.nw > a.nw, go: (s, free, used) => [["key", WHITES[used]]] } ] },
   { name: "Make a loop", mode: "play", steps: [
     { c: ["SEQ"], t: "Tap SEQ to open the sequencer.", ok: (s) => s.seq === 1, go: () => [["tap", "SEQ"]] },

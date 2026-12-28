@@ -13,7 +13,7 @@
  * EDIT       keys: the sound in pitch (the 5th white key, C: as made)
  *   SELECT the page   KNOB 1-4 its four settings   PRESETS the layer (1-3)   ALGORITHM the layer's source
  *   FX GENERATE a new one   SEL / GLO the kind / its group   LFO MUTATE   OCT- / OCT+ undo / redo
- *   ENV draw the wave   REC the layer off / on   PLAY hear it   SAVE then a white key: keep it   EDIT, HOME back
+ *   ENV draw the wave   REC the layer off / on   PLAY hear it   SAVE twice, or SAVE and a white key: keep it   EDIT, HOME back
  * WAVE       SELECT the point   KNOB 1 its height   2 smooth / fold   3 shape   4 slide      ENV, HOME back
  * KEEP       white keys: the slot   OCT- / OCT+, PRESETS: user bank A / B   SAVE, HOME: not now */
 #include "fastmath.h"
@@ -39,6 +39,7 @@ static uint8_t set_dirty;
 static sfx_bank_t ubank[NUSER];
 static char uname[NSLOT][16];
 static float utrim[NSLOT];
+static uint32_t uused;                   /* a bit a slot: a sound is kept there (silent ones too) */
 static uint8_t udirt;                    /* objects not in the flash yet, a bit each */
 typedef struct {
     slot_t s[8];
@@ -49,6 +50,7 @@ static user_obj_t uio;
 static const sfx_bank_t *bank_at(uint32_t b) { return b < NBANK ? &BANKS[b] : &ubank[b - NBANK]; }
 static const sfx_t *snd_at(uint32_t b, uint32_t i) { return &bank_at(b)->snd[i]; }
 static float trim_at(uint32_t b, uint32_t i) { return b < NBANK ? SND_TRIM[b][i] : utrim[(b - NBANK) * NSND + i]; }
+static int snd_used(uint32_t b, uint32_t i) { return b < NBANK || (uused >> ((b - NBANK) * NSND + i) & 1u); }
 static sfx_t *user_snd(uint32_t slot) { return &ubank[slot / NSND].snd[slot % NSND]; }
 
 static void user_empty(uint32_t slot)
@@ -62,6 +64,7 @@ static void user_empty(uint32_t slot)
         uname[slot][i] = i < sizeof E ? E[i] : 0;
     s->name = uname[slot];
     utrim[slot] = 1.0f;
+    uused &= ~(1u << slot);
 }
 static void user_load(uint32_t o)
 {
@@ -69,8 +72,8 @@ static void user_load(uint32_t o)
     for (i = 0; i < 8u; i++) {
         uint32_t slot = o * 8u + i;
         user_empty(slot);
-        if (ok && !slot_get(&uio.s[i], user_snd(slot), uname[slot], &utrim[slot]))
-            user_empty(slot);
+        if (ok && slot_get(&uio.s[i], user_snd(slot), uname[slot], &utrim[slot]))
+            uused |= 1u << slot;
     }
 }
 static int user_save(void)               /* the changed objects to the flash: 0 = all kept */
@@ -80,11 +83,9 @@ static int user_save(void)               /* the changed objects to the flash: 0 
         if (!(udirt >> o & 1u))
             continue;
         for (i = 0; i < 8u; i++) {
-            uint32_t slot = o * 8u + i, l, used = 0;
-            for (l = 0; l < SFX_NL; l++)
-                used |= user_snd(slot)->l[l].src;
+            uint32_t slot = o * 8u + i;
             slot_put(&uio.s[i], user_snd(slot), uname[slot], utrim[slot]);
-            if (!used)
+            if (!(uused >> slot & 1u))
                 uio.s[i].magic = 0;
         }
         if (plat_store_save(OBJ_USER0 + o, &uio, sizeof uio) != 0)
@@ -471,7 +472,9 @@ enum { ED_OFF, ED_EDIT, ED_WAVE, ED_KEEP };
 static struct {
     uint8_t on, back;                    /* ED_*; where KEEP goes back to */
     uint8_t layer, page, kind, wpt, wshape, ubank;
-    uint8_t muted[SFX_NL];               /* a layer's source while it is off */
+    uint8_t leaving;                     /* KEEP asks before the editor closes */
+    uint8_t kept;                        /* kept since it was opened: leaving goes to it */
+    int8_t slot;                         /* the user slot it came from or went to; -1: none */
     uint8_t cur;                         /* which of the two copies plays */
     float trim;
     char name[16];
@@ -523,6 +526,7 @@ static void undo_go(int d)
         return;
     }
     ed.un += (uint32_t)d;
+    ed.dirty = 1;
     design_copy(ed_flip(), &eundo[ed.un % NUNDO].s);
     ed.trim = eundo[ed.un % NUNDO].trim;
     name_copy(ed.name, eundo[ed.un % NUNDO].name);
@@ -534,20 +538,38 @@ static void ed_hear(void)
     ed_play(ED_ID, 1.0f, 100u);
     ed.dirty = 1;
 }
-static void mutes_clear(void)
+static int ed_target(void)               /* the slot SAVE keeps it in, in the bank shown: its own, else the first free; -1: none */
 {
     uint32_t i;
-    for (i = 0; i < SFX_NL; i++)
-        ed.muted[i] = 0;
+    if (ed.slot >= 0 && (uint32_t)ed.slot / NSND == ed.ubank)
+        return ed.slot;
+    for (i = 0; i < NSND; i++)
+        if (!snd_used(NBANK + ed.ubank, i))
+            return (int)(ed.ubank * NSND + i);
+    return -1;
+}
+static void keep_open(int leaving)
+{
+    ed.back = ed.on;
+    ed.on = ED_KEEP;
+    ed.leaving = (uint8_t)leaving;
+    if (ed.slot >= 0)
+        ed.ubank = (uint8_t)((uint32_t)ed.slot / NSND);
+    else if (ed_target() < 0) {          /* this bank is full: the other, if it has room */
+        ed.ubank ^= 1u;
+        if (ed_target() < 0)
+            ed.ubank ^= 1u;
+    }
+    ui.msg_until = 0;
+    ui.redraw = R_ALL;
 }
 
 static void edit_enter(void)
 {
     int32_t s = shown_snd;
-    uint32_t bk = s >= 0 ? (uint32_t)s >> 8 & 0xFFu : set.bank, i = s >= 0 ? (uint32_t)s & 0xFFu : 0u, l, used = 0;
+    uint32_t bk = s >= 0 ? (uint32_t)s >> 8 & 0xFFu : set.bank, i = s >= 0 ? (uint32_t)s & 0xFFu : 0u;
     const sfx_t *src = snd_at(bk, i);
-    for (l = 0; l < SFX_NL; l++)
-        used |= src->l[l].src;
+    int used = snd_used(bk, i);
     if (!ed.seed)
         ed.seed = plat_ms() * 2654435761u | 1u;
     sfx_all_off();
@@ -564,9 +586,12 @@ static void edit_enter(void)
     }
     design_clean(ed_snd());
     ed_snd()->name = ed.name;
-    mutes_clear();
-    if (bk >= NBANK)
+    ed.slot = -1;
+    if (bk >= NBANK) {
         ed.ubank = (uint8_t)(bk - NBANK);
+        ed.slot = (int8_t)(ed.ubank * NSND + i);
+    }
+    ed.leaving = ed.kept = 0;
     ed.on = ED_EDIT;
     ed.layer = 0;
     ed.dirty = 0;
@@ -583,15 +608,20 @@ static void edit_leave(void)
     ed.on = ED_OFF;
     ui.redraw = R_ALL;
     ui.page = 0;
-    if (ed.dirty)
-        app_say("NOT KEPT", "EDIT, SAVE KEEPS A SOUND");
+    if (ed.kept && ed.slot >= 0 && !seq_mode) {      /* to the sound as kept, not the one it was made from */
+        uint32_t i = (uint32_t)ed.slot % NSND;
+        set.bank = (uint8_t)(NBANK + (uint32_t)ed.slot / NSND);
+        set.sel = 0;
+        shown_snd = (int32_t)((uint32_t)set.bank << 8 | i);
+        set_dirty = 1;
+    }
 }
 
 static void ed_generate(void)
 {
     char n[8];
     undo_settle();
-    mutes_clear();
+    ed.slot = -1;                        /* a new sound: not over the one it came from */
     design_generate(ed_flip(), ed.kind, ed.seed);
     ed.seed = ed.seed * 1664525u + 1013904223u;
     ed.trim = 0.6f;
@@ -627,20 +657,30 @@ static void ed_kind(uint32_t k)
 }
 static void ed_keep(uint32_t slot)
 {
-    uint32_t i;
+    char t[12] = "KEPT A", n[6];
     undo_settle();
-    for (i = 0; i < SFX_NL; i++)
-        ;
     sfx_all_off();
     design_copy(user_snd(slot), ed_snd());
     name_copy(uname[slot], ed.name);
     utrim[slot] = ed.trim;
     udirt |= (uint8_t)(1u << slot / 8u);
-    ed.dirty = 0;
+    uused |= 1u << slot;
+    ed.slot = (int8_t)slot;
     ed.on = ed.back;
     ui.redraw = R_ALL;
-    app_say(user_save() == 0 ? "KEPT" : "SAVE FAILED", ed.name);
     seq_push();
+    if (user_save() != 0) {
+        app_say("SAVE FAILED", ed.name);
+        return;
+    }
+    ed.dirty = 0;
+    ed.kept = 1;
+    if (ed.leaving)
+        edit_leave();
+    t[5] = (char)('A' + slot / NSND);
+    int_text((int32_t)(slot % NSND) + 1, n);
+    text_cat(t, n);
+    app_say(t, ed.name);
 }
 
 static void edit_input(uint32_t keys, uint32_t btn)
@@ -671,8 +711,20 @@ static void edit_input(uint32_t keys, uint32_t btn)
             continue;
         ui.redraw = R_ALL;
         if (ed.on == ED_KEEP) {
-            if (k == B_SAVE || k == B_HOME || k == B_EDIT)
+            if (k == B_SAVE) {
+                int to = ed_target();
+                if (to >= 0)
+                    ed_keep((uint32_t)to);
+                else
+                    app_say("BANK FULL", "A WHITE KEY REPLACES");
+                break;
+            }
+            if (k == B_HOME || k == B_EDIT)
                 ed.on = ed.back;
+            else if (k == B_REC && ed.leaving) {
+                edit_leave();
+                app_say("NOT SAVED", ed.name);
+            }
             else if (k == B_OCTDN || k == B_OCTUP)
                 ed.ubank = k == B_OCTUP;
             continue;
@@ -682,6 +734,8 @@ static void edit_input(uint32_t keys, uint32_t btn)
         case B_HOME:
             if (ed.on == ED_WAVE)
                 ed.on = ED_EDIT;
+            else if (ed.dirty)
+                keep_open(1);            /* (never thrown away unasked) */
             else
                 edit_leave();
             break;
@@ -697,10 +751,10 @@ static void edit_input(uint32_t keys, uint32_t btn)
             undo_settle();
             l = &ed_flip()->l[ed.layer];
             if (l->src) {
-                ed.muted[ed.layer] = l->src;
+                l->off = l->src;
                 l->src = 0;
             } else {
-                l->src = ed.muted[ed.layer] ? ed.muted[ed.layer] : SRC_SINE;
+                l->src = l->off ? l->off : SRC_SINE;
                 if (l->g <= 0.0f)
                     l->g = 0.5f;
                 design_clean(ed_snd());
@@ -710,9 +764,7 @@ static void edit_input(uint32_t keys, uint32_t btn)
             ed_hear();
             break;
         case B_SAVE:
-            ed.back = ed.on;
-            ed.on = ED_KEEP;
-            ui.msg_until = 0;
+            keep_open(0);
             break;
         default: break;
         }
@@ -812,12 +864,12 @@ static void edit_input(uint32_t keys, uint32_t btn)
             lit |= 1u << B_ENV;
         if (ed.on == ED_KEEP) {          /* the slots taken */
             kl = 0;
-            for (w = 0; w < NSND; w++) {
-                const sfx_t *s = &ubank[ed.ubank].snd[w];
-                if (s->l[0].src | s->l[1].src | s->l[2].src)
+            for (w = 0; w < NSND; w++)
+                if (snd_used(NBANK + ed.ubank, w))
                     kl |= 1u << WHITE[w];
-            }
             lit |= 1u << B_SAVE;
+            if (ed.leaving)
+                lit |= 1u << B_REC;
         } else if (ed.dirty)
             lit |= 1u << B_SAVE;
         plat_glow(1);
@@ -851,12 +903,13 @@ int app_sysex(const uint8_t *p, uint32_t n)
     else if (cmd == LK_GET && slot < NSLOT) {
         const sfx_t *s = user_snd(slot);
         slot_put(&r, s, uname[slot], utrim[slot]);
-        if (!(s->l[0].src | s->l[1].src | s->l[2].src))
+        if (!(uused >> slot & 1u))
             r.magic = 0;
         o += pack7(out + o, (const uint8_t *)&r, sizeof r);
     } else if (cmd == LK_PUT && slot < NSLOT && got && r.magic == SLOT_MAGIC) {
         sfx_all_off();
         (void)slot_get(&r, user_snd(slot), uname[slot], &utrim[slot]);
+        uused |= 1u << slot;
         udirt |= (uint8_t)(1u << slot / 8u);
         ui.redraw = R_ALL;
         out[o++] = 1;
@@ -1197,7 +1250,7 @@ static void draw_head(void)
         x0 = cv_text(x0, 4, &FONT_XS, ui.msg[0], C_AMBER);
         cv_text(x0 + 6, 4, &FONT_XS, ui.msg[1], C_CREAM);
     } else {
-        const char *t = ed.on == ED_WAVE ? "DRAW THE WAVE" : ed.on == ED_KEEP ? "KEEP IT: PRESS A WHITE KEY" : ed.on ? "SOUND EDITOR" : "GAME SFX";
+        const char *t = ed.on == ED_WAVE ? "DRAW THE WAVE" : ed.on == ED_KEEP ? ed.leaving ? "SAVE BEFORE LEAVING?" : "SAVE THE SOUND" : ed.on ? "SOUND EDITOR" : "GAME SFX";
         cv_text((240 - text_w(&FONT_XS, t)) / 2, 4, &FONT_XS, t, C_AMBER);
     }
     if (recording) {                     /* REC: a red dot */
@@ -1372,7 +1425,7 @@ static void draw_help(void)
         "FX slow-mo  LFO flyby  ENV boom", "GLO tone  SEL pan  ARP latch", "SEQ sequencer  REC / PLAY cue",
         "EDIT: change the sound", "SELECT page   K1-K4 settings",
         "PRESETS layer   ALGO source", "FX new   SEL / GLO its kind", "LFO mutate   OCT undo / redo", "ENV draw the wave",
-        "REC layer on / off   PLAY hear", "SAVE, then a white key: keep", "EDIT or HOME: back"};
+        "REC layer on / off   PLAY hear", "SAVE, SAVE: keep the sound", "EDIT or HOME: back"};
     uint32_t half, i;
     for (half = 0; half < 2u; half++) {
         cv_begin(240, 108, C_FILM);
@@ -1469,20 +1522,24 @@ static void edit_draw(void)
     if (ed.on == ED_KEEP) {
         if (ui.redraw & (R_STAGE | R_BANK)) {
             const sfx_bank_t *b = &ubank[ed.ubank];
+            int to = ed_target();
             cv_begin(240, 142, C_FILM);
             for (i = 0; i < NSND; i++) {
                 int32_t x = i < 8u ? 6 : 126, y = (int32_t)(i % 8u) * 17 + 3;
-                int used = b->snd[i].l[0].src | b->snd[i].l[1].src | b->snd[i].l[2].src;
+                int used = snd_used(NBANK + ed.ubank, i), here = to == (int)(ed.ubank * NSND + i);
+                if (here)                /* where SAVE puts it */
+                    cv_rect(x - 4, y - 1, 116, 16, C_PANEL);
                 int_text((int32_t)i + 1, t);
-                cv_text(x, y, &FONT_T, t, C_MUTE);
-                cv_text(x + 16, y, &FONT_T, used ? b->snd[i].name : "-", used ? C_CREAM : C_MUTE);
+                cv_text(x, y, &FONT_T, t, here ? C_AMBER : C_MUTE);
+                cv_text(x + 16, y, &FONT_T, used ? b->snd[i].name : here ? "SAVE HERE" : "-", here ? C_AMBER : used ? C_CREAM : C_MUTE);
             }
             cv_blit(0, 58);
         }
         if (ui.redraw & R_FOOT) {
             cv_begin(240, 40, C_FILM);
-            cv_text(8, 4, &FONT_B, ubank[ed.ubank].name, ubank[ed.ubank].ink);
-            cv_text(8, 23, &FONT_T, "OCT: bank A / B    SAVE: not now", C_MUTE);
+            cv_text(8, 2, &FONT_B, ubank[ed.ubank].name, ubank[ed.ubank].ink);
+            cv_text(70, 4, &FONT_T, ed_target() < 0 ? "Bank full: a key replaces" : "SAVE: keep, or a white key", C_CREAM);
+            cv_text(8, 23, &FONT_T, ed.leaving ? "REC: don't save    HOME: back to editing" : "OCT: bank A / B    HOME: back", C_MUTE);
             cv_blit(0, 200);
         }
         return;

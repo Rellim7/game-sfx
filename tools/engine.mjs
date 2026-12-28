@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The studio's engine in Node, for the tools and the tests.
 import fs from "node:fs";
+export const LOUD = -23.5;   // the factory sounds' loudness, dB: goes with MAKEUP in app/sfx.c
 export async function engine(path) {
   const stub = new Proxy({}, { get: (t, k) => k === "fd_prestat_get" ? () => 8 : () => 0 });
   const { instance } = await WebAssembly.instantiate(fs.readFileSync(path), { wasi_snapshot_preview1: stub, env: stub });
