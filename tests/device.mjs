@@ -34,7 +34,7 @@ turn("SELECT", 8); shot("last page"); turn("PRESET", 1); turn("ALGO", 1); run(16
 tap("REC"); run(1600); shot("layer off"); tap("REC");
 tap("ENV"); turn("K3", 6); turn("SELECT", 5); turn("K1", -9); run(1600); shot("wave"); ok(key(7, 300) > .02, "the drawn wave plays"); run(1500);
 tap("SAVE"); shot("keep"); key(WHITE[2]); run(1600); shot("kept"); tap("HOME"); tap("HOME"); run(300);
-for (let k = 0; k < 19; k++) tap("OCTUP"); run(1700); const pu = key(WHITE[2], 400); ok(pu > .02, "the kept sound plays from USER A " + pu.toFixed(3)); shot("user bank");
+run(1700); const pu = key(WHITE[2], 400); ok(pu > .02, "the kept sound plays from USER A " + pu.toFixed(3)); shot("user bank");
 const s = store(); boot(s); for (let k = 0; k < 30 && k >= 0; k++) { }
 e.web_keys(0); { let found = 0; for (let k = 0; k < 21 && !found; k++) { tap("OCTUP"); if (k >= 0) { run(20); } } }
 // USER A again after a restart: the store holds the record; ask for it as the studio does
@@ -46,6 +46,16 @@ ok(sx(3, 20, rec)[7] === 1, "PUT slot 21"); ok(sx(5, 0)[7] === 1, "COMMIT"); ok(
 ok(sx(4, 0, rec)[7] === 1 && run(300) > .02, "PLAY sounds"); ok(sx(3, 40, rec)[7] === 0, "slot 41 refused"); ok(sx(3, 1, rec.slice(0, 80))[7] === 0, "a cut frame refused"); ok(sx(3, 1, rec.map((v) => v ^ 0x55))[7] === 0, "garbage refused");
 boot(store()); ok(same(sx(2, 20).slice(7, -1), rec), "slot 21 kept over a restart");
 tap("SEQ"); tap("PLAY"); ok(run(1200) > .02, "the sequencer runs"); shot("sequencer"); tap("PLAY"); tap("SEQ"); tap("HOME"); shot("key map"); tap("HOME"); shot("controls"); tap("HOME");
+// what was done in the editor is never lost: leaving asks, SAVE twice keeps, silent layers and what they were included
+{ const st = () => { const v = new Int32Array(e.memory.buffer, e.gfx_state(), 42); return { on: v[0], bank: v[3], dirty: v[33], src: v[36], shown: v[39], leaving: v[40], target: v[41] }; };
+  const str = (p) => { const m = new Uint8Array(e.memory.buffer); let s = ""; while (m[p]) s += String.fromCharCode(m[p++]); return s; }, slot = (i) => str(e.gfx_text(11, i)), off3 = () => { for (let l = 0; l < 3; l++) { if (st().src) tap("REC"); turn("PRESET", 1); } };
+  boot(); key(0); run(500); tap("EDIT"); const src0 = st().src; tap("EDIT"); ok(!st().on, "unchanged: EDIT just leaves"); tap("EDIT"); off3(); run(900);
+  tap("EDIT"); ok(st().on === 3 && st().leaving, "changed: leaving asks"); shot("leaving"); tap("HOME"); ok(st().on === 1 && st().dirty, "HOME: back to editing, nothing lost");
+  tap("HOME"); tap("SAVE"); run(100); ok(!st().on && st().bank === 19 && st().shown === 19 << 8, "SAVE keeps it, closes, and goes to USER A 1"); ok(slot(0) === "COIN", "a sound with every layer off is kept: " + slot(0)); shot("saved");
+  boot(store()); ok(slot(0) === "COIN", "and still there after a restart: " + slot(0)); tap("OCTDN"); tap("OCTDN"); ok(st().bank === 19, "USER A"); key(0); tap("EDIT"); ok(st().src === 0, "its layer is off"); tap("REC"); ok(st().src === src0 && src0 > 0, "and comes back as it was");
+  run(900); tap("SAVE"); ok(st().target === 0, "SAVE offers its own slot"); tap("SAVE"); ok(st().on === 1 && !st().dirty, "SAVE, SAVE: kept, still in the editor"); tap("FX"); run(900); tap("SAVE"); ok(st().target === 1, "a new sound: the next free slot"); tap("HOME");
+  tap("EDIT"); tap("REC"); ok(!st().on && !slot(1), "REC: leaves without saving"); tap("EDIT"); for (let i = st().target; ;) { tap("SAVE"); i = st().target; if (i < 0 || i >= 31) break; key(WHITE[i % 16]); run(50); tap("FX"); }
+  ok(st().target === 31, "both banks fill up: " + st().target); tap("SAVE"); tap("FX"); tap("EDIT"); ok(st().target === -1, "all full"); tap("SAVE"); ok(st().on === 3, "full: SAVE overwrites nothing"); key(WHITE[4]); ok(!st().on, "a white key replaces"); run(1600); }
 // nothing playing: no sound at all, in every space and tone
 boot(); turn("ALGO", -20); for (let k = 0; k < 14; k++) { ok(key(0) > .01, `space ${k} sounds`); run(8000); ok(run(200) === 0, `space ${k} is silent when idle, ${pk}`); turn("ALGO", 1); }
 boot(); for (const t of ["muffled", "old film"]) { tap("GLO"); ok(key(0) > .01, t + " sounds"); run(8000); ok(run(200) === 0, `${t} is silent when idle, ${pk}`); } boot();

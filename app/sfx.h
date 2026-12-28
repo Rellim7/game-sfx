@@ -27,6 +27,7 @@ enum { M_WOOD, M_METAL, M_GLASS, M_BELL, M_PLATE, M_SKIN, M_TINE, NMODES };
 typedef struct {
     uint8_t src, flt, fl, nb;            /* SRC_*, FL_*, LF_*, bursts (0 = 1) */
     uint8_t md;                          /* SRC_MODAL: its set (M_*) */
+    uint8_t off;                         /* src 0: the source the layer had before it was turned off (0: none) */
     float f0, f1, ft;                    /* the pitch (Hz) from f0 to f1 over ft s; SRC_CRACKLE: f0 events a second */
     float c0, c1, ct, q;                 /* the filter from c0 to c1 over ct s; its Q */
     float a, d, s, r, len;               /* attack, decay (s to -60 dB toward s), sustain level, release; the gate

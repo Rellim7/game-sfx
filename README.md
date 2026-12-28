@@ -24,7 +24,7 @@ repitch, crush, and save the mix.
 | Where | Controls |
 | --- | --- |
 | Play | PRESETS or OCT: bank. White keys: a sound each; black: a bigger one. EDIT: change the sound just played |
-| Editor | SELECT: page. KNOB 1-4: its settings. PRESETS: layer. ALGORITHM: source. FX: new sound. SEL / GLO: its kind / group. LFO: mutate. OCT- / OCT+: undo / redo. REC: layer on / off. SAVE, then a white key: keep it (32 user slots) |
+| Editor | SELECT: page. KNOB 1-4: its settings. PRESETS: layer. ALGORITHM: source. FX: new sound. SEL / GLO: its kind / group. LFO: mutate. OCT- / OCT+: undo / redo. REC: layer on / off. SAVE twice, or SAVE and a white key: keep it (32 user slots) |
 | Draw the wave (ENV) | SELECT: point. KNOB 1 height, 2 smooth / fold, 3 shape, 4 slide |
 | SEQ | An 8-track, 16-step sequencer |
 

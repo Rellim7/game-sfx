@@ -805,6 +805,8 @@ void design_clean(sfx_t *s)
                 v = fm_clampf(v, t->lo, t->hi);
             *fp(l, p) = v;
         }
+        if (l->src || l->off >= NSRC)
+            l->off = 0;
         if (l->fl == LF_LOOP && l->bi <= 0.0f)
             l->bi = .2f;                 /* (a loop with no gap would never repeat) */
         if (l->nb > 1u && l->bi <= 0.0f)

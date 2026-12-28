@@ -4,7 +4,7 @@
  * numbers is guide/map.js's STATE. */
 __attribute__((export_name("gfx_state"), used)) const int32_t *gfx_state(void)
 {
-    static int32_t v[40];
+    static int32_t v[42];
     uint32_t n = 0;
     v[n++] = ed.on; v[n++] = seq_mode; v[n++] = ui.page; v[n++] = set.bank; v[n++] = set.sel;
     v[n++] = ed.layer; v[n++] = ed.page; v[n++] = ed.kind; v[n++] = ed.wpt; v[n++] = ed.ubank; v[n++] = ed.wshape;
@@ -15,12 +15,12 @@ __attribute__((export_name("gfx_state"), used)) const int32_t *gfx_state(void)
     v[n++] = (int32_t)(ed.un - ed.ub); v[n++] = (int32_t)(ed.ut - ed.un); v[n++] = ed.dirty; v[n++] = (int32_t)ed.seed;
     v[n++] = ed_snd()->wave[ed.wpt]; v[n++] = ed_snd()->l[ed.layer].src; v[n++] = (int32_t)sfx_voices();
     v[n++] = set_dirty || udirt; v[n++] = shown_snd;
+    v[n++] = ed.on == ED_KEEP && ed.leaving; v[n++] = ed.on == ED_KEEP ? ed_target() : -1;
     return v;
 }
 static const char *gfx_snd(uint32_t b, uint32_t i)      /* "": an empty user slot */
 {
-    const sfx_t *s = snd_at(b, i);
-    return s->l[0].src | s->l[1].src | s->l[2].src ? s->name : "";
+    return snd_used(b, i) ? snd_at(b, i)->name : "";
 }
 __attribute__((export_name("gfx_text"), used)) const char *gfx_text(uint32_t what, uint32_t i)
 {
