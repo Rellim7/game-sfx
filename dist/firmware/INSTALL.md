@@ -1,9 +1,9 @@
 # Installing GAME SFX on the FM-1
 
-File: `game-sfx.fwsc` (616,895 bytes, version 1.0, identity FM-1_478010000, build FE5EA19B)
-SHA-256: `34143bed6411c8978895ea02bb1f9085353a80168589b8e05ceb8b5e8da92e1c`
+File: `game-sfx.fwsc` (616,895 bytes, version 1.1, identity FM-1_478010100, build 7860CEB6)
+SHA-256: `4bb6171ab7932db39f3e50f036aa0d337d8185e9fa8de1824d140b90833c9556`
 
-This is version 1.0, tested on a real FM-1. It replaces the firmware on the FM-1, and what that firmware saved
+This is version 1.1, tested on a real FM-1. It replaces the firmware on the FM-1, and what that firmware saved
 may be lost.
 
 ## From the browser
@@ -26,7 +26,7 @@ The browser can't copy the whole flash. [M-Flasher](https://github.com/jvitkausk
 
 - Turn MASTER down first, then play a few white keys.
 - Hold many keys at once in the busiest banks. Crackling means the processor isn't keeping up: note the bank.
-- Save a sound (SAVE, then a white key), switch off and on, and see that it is still there.
+- Keep a sound (EDIT, then SAVE twice), switch off and on, and see that it is still there.
 
 ## Going back
 
