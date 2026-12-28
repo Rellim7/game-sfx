@@ -3,8 +3,7 @@
 File: `game-sfx.fwsc` (616,895 bytes, version 1.0, identity FM-1_478010000, build FE5EA19B)
 SHA-256: `34143bed6411c8978895ea02bb1f9085353a80168589b8e05ceb8b5e8da92e1c`
 
-This is the release candidate for 1.0. The test build before it (FM-1_47800) runs on a real FM-1; this package has not been
-installed on one yet. It replaces the firmware on the FM-1, and what that firmware saved
+This is version 1.0, tested on a real FM-1. It replaces the firmware on the FM-1, and what that firmware saved
 may be lost.
 
 ## From the browser
