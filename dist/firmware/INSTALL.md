@@ -1,9 +1,9 @@
 # Installing GAME SFX on the FM-1
 
-File: `game-sfx.fwsc` (616,895 bytes, version 1.1, identity FM-1_478010100, build 7860CEB6)
-SHA-256: `4bb6171ab7932db39f3e50f036aa0d337d8185e9fa8de1824d140b90833c9556`
+File: `game-sfx.fwsc` (616,895 bytes, version 1.2, identity FM-1_478010200, build CCB77E4F)
+SHA-256: `e14d203cd7e564b12cc9c4c123aca1bd8ba5627f2549473a54ad29fbaa21fa6b`
 
-This is version 1.1, tested on a real FM-1. It replaces the firmware on the FM-1, and what that firmware saved
+This is version 1.2, tested on a real FM-1. It replaces the firmware on the FM-1, and what that firmware saved
 may be lost.
 
 ## From the browser

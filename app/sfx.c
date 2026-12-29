@@ -606,7 +606,7 @@ static float lp1l, lp1r, lp2l, lp2r, hp_l, hp_r, c_hp1, c_hp2, c_lp1, c_lp2, c_l
  * bent). The factory's loudness that goes with it is LOUD in tools/engine.mjs and studio/index.html */
 #define MAKEUP 1.2f
 #define METER 2.5f                       /* the meter: as tall as the sound is, not as quiet as the room left */
-static float air;                        /* 0..1: the radio's and the old film's own noise, there while something sounds */
+static float air;                        /* 0..1: the old film's crackle, there while something sounds */
 static float gain_now, level_pk;
 static uint32_t level_out, nvoices;
 
@@ -883,8 +883,6 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             lp2l += (m - lp2l) * c_lp2;
             lp2r += (lp2l - lp2r) * c_lp2;
             m = fm_tanhf(lp2r * d) / fm_tanhf(d) * 0.8f;
-            if (sp->color == CO_RADIO || sp->color == CO_WALKIE)
-                m += air * nrand() * (sp->color == CO_WALKIE ? 0.012f : 0.006f);
             l = r = m;
         } else if (sp->color == CO_TUNNEL) {   /* a metal pipe: a short comb */
             float y = tun_buf[(tun_w + TUN_N - 397u) & (TUN_N - 1u)];
@@ -904,7 +902,6 @@ PLAT_RAM_CODE void sfx_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             film_ph += 1.0f / SR;
             if (frand() < 18.0f / SR * air)
                 m += (0.04f + 0.08f * frand()) * (urand() & 1u ? 1.0f : -1.0f);
-            m += air * nrand() * 0.004f;
             l = r = m;
         }
         /* the echo */

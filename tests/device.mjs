@@ -57,7 +57,8 @@ tap("SEQ"); tap("PLAY"); ok(run(1200) > .02, "the sequencer runs"); shot("sequen
   tap("EDIT"); tap("REC"); ok(!st().on && !slot(1), "REC: leaves without saving"); tap("EDIT"); for (let i = st().target; ;) { tap("SAVE"); i = st().target; if (i < 0 || i >= 31) break; key(WHITE[i % 16]); run(50); tap("FX"); }
   ok(st().target === 31, "both banks fill up: " + st().target); tap("SAVE"); tap("FX"); tap("EDIT"); ok(st().target === -1, "all full"); tap("SAVE"); ok(st().on === 3, "full: SAVE overwrites nothing"); key(WHITE[4]); ok(!st().on, "a white key replaces"); run(1600); }
 // nothing playing: no sound at all, in every space and tone
-boot(); turn("ALGO", -20); for (let k = 0; k < 14; k++) { ok(key(0) > .01, `space ${k} sounds`); run(8000); ok(run(200) === 0, `space ${k} is silent when idle, ${pk}`); turn("ALGO", 1); }
+boot(); { const v = new Int32Array(e.memory.buffer, e.gfx_state(), 42); ok(v[21] === 0 && v[19] === 0, `a new FM-1 starts clean: space ${v[21]}, tone ${v[19]}`); }
+for (let k = 0; k < 14; k++) { ok(key(0) > .01, `space ${k} sounds`); run(8000); ok(run(200) === 0, `space ${k} is silent when idle, ${pk}`); turn("ALGO", 1); }
 boot(); for (const t of ["muffled", "old film"]) { tap("GLO"); ok(key(0) > .01, t + " sounds"); run(8000); ok(run(200) === 0, `${t} is silent when idle, ${pk}`); } boot();
 // a rough hand: anything, for a while
 let r = 12345; const R = (m) => (r = Math.imul(r, 1103515245) + 12345 >>> 0, (r >>> 8) % m); let worst = 0;

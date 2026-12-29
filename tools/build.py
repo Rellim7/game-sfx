@@ -89,8 +89,8 @@ def install():
     sub("If the FM-1 no longer starts, a Mac can put the stock firmware back:", "If the FM-1 no longer starts, M-Flasher can put a firmware back:")
     sub("Installing can lose what {{NAME}} has saved.", "Installing replaces the firmware on the FM-1 now, and can lose what it has saved. This page can't back that up.")
     sub('href="../"', 'href="fm1.html"'); sub('"Back to {{NAME}}"', '"The interactive FM-1 guide"')
-    sub("<main>\n", '<main>\n  <p class="small"><strong>GAME SFX 1.1.</strong> Tested on a real FM-1.</p>\n')
-    meta = {"version": "1.1", "product": product, "pkg": "data:application/octet-stream;base64," + base64.b64encode(raw).decode(),
+    sub("<main>\n", '<main>\n  <p class="small"><strong>GAME SFX 1.2.</strong> Tested on a real FM-1.</p>\n')
+    meta = {"version": "1.2", "product": product, "pkg": "data:application/octet-stream;base64," + base64.b64encode(raw).decode(),
             "backup": False, "res": None, "boot": None}
     for k, v in (("RES_JA", "GAME SFX"), ("RES", "GAME SFX's data"), ("NAME", "GAME SFX"), ("LICENSE", "MIT and MPL-2.0"),
                  ("REPO_SHORT", "Rellim7/game-sfx"), ("REPO", "https://github.com/Rellim7/game-sfx"),
